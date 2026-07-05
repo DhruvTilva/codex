@@ -680,8 +680,9 @@ async fn run_websocket_response_stream(
                 let event = match serde_json::from_str::<ResponsesStreamEvent>(&text) {
                     Ok(event) => event,
                     Err(err) => {
-                        debug!("failed to parse websocket event: {err}, data: {text}");
-                        continue;
+                        let error = format!("failed to parse websocket event: {err}, data: {text}");
+                        debug!("{error}");
+                        return Err(ApiError::Stream(error));
                     }
                 };
                 if let Some(response_turn_state) = event.turn_state()

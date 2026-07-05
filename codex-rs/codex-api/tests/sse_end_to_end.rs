@@ -168,3 +168,48 @@ async fn responses_stream_parses_items_and_completed_end_to_end() -> Result<()> 
 
     Ok(())
 }
+
+#[tokio::test]
+async fn error_on_malformed_json_event() -> Result<()> {
+    let item1 = serde_json::json!({
+        "type": "response.output_item.done",
+        "item": {
+            "type": "message",
+            "role": "assistant",
+            "content": [{"type": "output_text", "text": "Hello"}]
+        }
+    });
+
+    let mut body = build_responses_body(vec![item1]);
+    // Append a malformed event (truncated JSON)
+    body.push_str("event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": { \"id\": \"re\n\n");
+
+    let transport = FixtureSseTransport::new(body);
+    let client = ResponsesClient::new(transport, provider("openai"), Arc::new(NoAuth));
+
+    let mut stream = client
+        .stream(
+            serde_json::json!({"echo": true}),
+            HeaderMap::new(),
+            Compression::None,
+            None,
+        )
+        .await?;
+
+    let mut events = Vec::new();
+    while let Some(ev) = stream.next().await {
+        events.push(ev);
+    }
+    
+    assert_eq!(events.len(), 2, "Expected 1 successful event + 1 error event");
+    assert!(events[0].is_ok());
+    
+    let err = events[1].as_ref().unwrap_err();
+    assert!(
+        err.to_string().contains("Failed to parse SSE event"),
+        "Expected parse error, got: {}",
+        err
+    );
+
+    Ok(())
+}

@@ -519,8 +519,10 @@ async fn process_sse_with_treatment(
         let event: ResponsesStreamEvent = match serde_json::from_str(&sse.data) {
             Ok(event) => event,
             Err(e) => {
-                debug!("Failed to parse SSE event: {e}, data: {}", &sse.data);
-                continue;
+                let error = format!("Failed to parse SSE event: {e}, data: {}", &sse.data);
+                debug!("{error}");
+                response_error = Some(ApiError::Stream(error));
+                break;
             }
         };
         let model_verifications = event.model_verifications();
